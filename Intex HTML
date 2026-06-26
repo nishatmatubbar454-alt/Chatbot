@@ -1,0 +1,73 @@
+```python
+import logging
+from telegram import Update
+from telegram.ext import ApplicationBuilder, ContextTypes, CommandHandler, MessageHandler, filters
+import google.generativeai as genai
+
+# কনফিগারেশন
+BOT_TOKEN = '8333224990:AAHxUUVXAG5InYIEa7MXSHhB_iR1C1kc8II'
+GEMINI_API_KEY = 'YOUR_GEMINI_API_KEY_HERE' # এখানে আপনার এপিআই কি দিন
+
+# Gemini কনফিগারেশন
+genai.configure(api_key=GEMINI_API_KEY)
+model = genai.GenerativeModel('gemini-1.5-flash')
+
+# কোম্পানির প্রশ্ন-উত্তর ডাটাবেজ (এডমিন এটি আপডেট করতে পারবে)
+faq_data = {
+    "hello": "স্বাগতম! Click2Cash AI তে আপনাকে স্বাগতম।",
+    "withdraw": "আমাদের উইথড্র সিস্টেম বিকাশ এবং নগদের মাধ্যমে ২৪ ঘন্টা খোলা থাকে।",
+    "support": "আমাদের সাপোর্টের জন্য সরাসরি এই গ্রুপে মেসেজ করুন।"
+}
+
+# লগিং
+logging.basicConfig(level=logging.INFO)
+
+# এডমিন আইডি (আপনার টেলিগ্রাম আইডি এখানে দিন)
+ADMIN_ID = 123456789 
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text('Click2Cash AI তে স্বাগতম! আমাদের আপনার যেকোনো প্রশ্ন করুন।')
+
+# এডমিন প্যানেল: নতুন FAQ যোগ করা
+async def set_faq(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("দুঃখিত, আপনি এডমিন নন।")
+        return
+    
+    # ফরম্যাট: /setfaq key=value
+    args = ' '.join(context.args).split('=')
+    if len(args) == 2:
+        key, value = args[0].strip().lower(), args[1].strip()
+        faq_data[key] = value
+        await update.message.reply_text(f"সফল: '{key}' এর উত্তর সেট করা হয়েছে।")
+    else:
+        await update.message.reply_text("ভুল ফরম্যাট! লিখুন: /setfaq প্রশ্ন=উত্তর")
+
+async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_text = update.message.text.lower()
+    
+    # ১. FAQ চেক করা (কোম্পানির নির্দিষ্ট উত্তর)
+    for key in faq_data:
+        if key in user_text:
+            await update.message.reply_text(faq_data[key])
+            return
+
+    # ২. যদি FAQ তে না থাকে, তবে Gemini API ব্যবহার করা
+    try:
+        response = model.generate_content(f"You are a professional assistant for Click2Cash AI. Reply to: {user_text}")
+        await update.message.reply_text(response.text)
+    except Exception:
+        await update.message.reply_text("এই মুহূর্তে আমাদের সার্ভার ব্যস্ত, কিছুক্ষণ পর আবার চেষ্টা করুন।")
+
+if __name__ == '__main__':
+    application = ApplicationBuilder().token(BOT_TOKEN).build()
+    
+    application.add_handler(CommandHandler('start', start))
+    application.add_handler(CommandHandler('setfaq', set_faq))
+    application.add_handler(MessageHandler(filters.TEXT & (~filters.COMMAND), handle_message))
+    
+    print("Click2Cash AI বট সফলভাবে চলছে...")
+    application.run_polling()
+
+```
+
